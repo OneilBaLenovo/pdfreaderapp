@@ -1,0 +1,9 @@
+import { useEffect,useState,useRef } from 'react';
+import { getDocument,GlobalWorkerOptions,type PDFDocumentProxy } from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
+GlobalWorkerOptions.workerSrc=workerUrl;
+export function usePdfDocument(blob:Blob,onError:(message:string)=>void){
+ const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null),[password,setPassword]=useState<number|null>(null),callback=useRef<(value:string)=>void>();
+ useEffect(()=>{let active=true,task:ReturnType<typeof getDocument>|undefined;void blob.arrayBuffer().then(buffer=>{if(!active)return;task=getDocument({data:new Uint8Array(buffer),cMapUrl:`${import.meta.env.BASE_URL}pdf/cmaps/`,cMapPacked:true,standardFontDataUrl:`${import.meta.env.BASE_URL}pdf/standard_fonts/`,wasmUrl:`${import.meta.env.BASE_URL}pdf/wasm/`,isEvalSupported:false});task.onPassword=(update,reason)=>{callback.current=update;setPassword(reason);};return task.promise;}).then(value=>{if(active&&value){setPdf(value);console.log('[OmniReader] PDF loaded',{pages:value.numPages});}}).catch(error=>{if(active)onError(`باز کردن پی‌دی‌اف ممکن نشد: ${String(error)}`);});return()=>{active=false;void task?.destroy();};},[blob,onError]);
+ return {pdf,password,unlock:(value:string)=>{callback.current?.(value);setPassword(null);},cancel:()=>{setPassword(null);onError('ورود رمز لغو شد. برای تلاش دوباره، پی‌دی‌اف را باز کنید.');}};
+}
